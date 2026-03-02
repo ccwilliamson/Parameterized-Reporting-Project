@@ -1,5 +1,5 @@
 ---
-title: "Parameterized report for homework 2: RNAseq data summaries"
+title: "Parameterized report for gut microbiome relative abundance"
 author: Cecelia Williamson
 Date: 2/20/2026
 format:
@@ -10,10 +10,11 @@ format:
     fig-align: center
     theme: default
 params: 
-  data_path: "data/RNAseq_july_5.csv"
-  cutoff: 3.0
-  Label_amt: 5
-
+  data_path: "data/relative_abundance_for_RUN_SRR21751918_taxonlevel_species.txt"
+execute: 
+  echo: false
+  warning: false
+  message: false
 ---
 
 
@@ -25,10 +26,6 @@ params:
 #| message: false
 
 #Setup panel for quarto reporting script 
-#install.packages("reticulate")
-
-# to run quarto report on different parameters, use terminal and run with this syntax: quarto render report.qmd -P independent_var:Petal.Width
-#to write different reports to output files add -- output filename.html
 
 #load packages and assign standard variables for parameters
 library(tidyverse)
@@ -38,106 +35,179 @@ library(DT)
 library(dplyr)
 library(flextable)
 library(ggrepel)
+library(readr)
 
-cutoff <- params$cutoff
-#label_amt <params$label_amt
 
-df <- read.csv(params$data_path)
+# Read in files and save meta data from files as separate parameters
+raw_lines <- read_lines(params$data_path)
+
+# Extract metadata
+meta_lines <- raw_lines[str_starts(raw_lines, "#")]
+meta <- setNames(
+  str_trim(str_extract(meta_lines, "(?<=:\\s).*")),  # value after the colon
+  str_trim(str_extract(meta_lines, "(?<=#).*?(?=:)"))  # key before the colon
+)
+
+# Read the actual data table
+df <- read_tsv(
+  params$data_path,
+  comment = "#",
+  col_names = TRUE
+)
+
+#clean up the data table tp remove the word "species" from every row in the scientific name column
+df$scientific_name <- str_remove(df$scientific_name, "species\\s*")
+
+#To access metadata from files: 
+ #example: meta[["run_id"]]   
 
 
 ```
+
 
 ```{r}
 #| echo: false
 #| results: hide
+
+
+#Expression to call the data file name unique identifier
+
 params$data_path
-file_name <- str_extract(params$data_path, "(?<=RNAseq_)[A-Za-z]+_\\d+(?=\\.csv)")
-file_name_clean <- str_replace_all(file_name, "_", " ")
 
+sample_ID <- str_match(params$data_path, "relative_abundance_for_RUN_SRR([0-9]+)_taxonlevel_species.txt")[1,2]
 ```
+
 
 ```{r}
 #| echo: false
-color_function <- function(logFC, neglog10Pval){
-  if (neglog10Pval < cutoff){
-    return("Not Sig")
-  } else {
-    if (logFC < 0){
-      return("Down")
-    } else {
-      return("Up")
-    }
-  }
-}
+#| results: hide
+
+#clean up the relative abundance column to have fewer digits for input into the highest to lowest data table
+
+relAbundanceRounded <- df
+
+relAbundanceRounded$relative_abundance <- paste0(round(relAbundanceRounded$relative_abundance, 2))
 
 
 ```
-### Top 11 genes Ranked by P-value
+
+
+### Ten Most Abundant Species
 ```{r}
 #| echo: false
 
-df_pval_ascending <- df %>%
-  arrange(pvalue) %>%
-  mutate(pvalue = formatC(pvalue, format = "e", digits = 3))%>%
-slice(1:11)
+df_most_abundant <- relAbundanceRounded %>%
+  arrange(desc(relative_abundance)) %>%
+slice(1:10)
 
 #make a data datatable for the data
 
-df_pval_ascending %>%
-  kbl(col.names = c("Gene Symbol", "log Fold-Change", "P-value"),
-      caption = "Gene Log Fold-Change Ranked by P-Value", 
-      align = c("c", "c", "c")) %>%
+df_most_abundant %>%
+  kbl(col.names = c("NCBI Taxon ID", "Relative Abundance (Percentage)", "Scentific Name"),
+      caption = "Ten Most Abundant Bacterial Species", 
+      align = c("c", "c", "c", "c")) %>%
   kable_classic(full_width = F, html_font = "Cambria")
 ```
 
 
-### Volcano plot highlighting the top 11 DEGs
+### Ten Least Abundant Species
 ```{r}
 #| echo: false
-#| results: markup
+df_least_abundant <- df %>%
+  arrange(relative_abundance) %>%
+slice(1:10)
+
+#make a data datatable for the data
+
+df_least_abundant %>%
+  kbl(col.names = c("NCBI Taxon ID", "Relative Abundance", "Scentific Name"),
+      caption = "Ten Least Abundant Bacterial Species", 
+      align = c("c", "c", "c")) %>%
+  kable_classic(full_width = F, html_font = "Cambria")
+```
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+#make pie chart
+
+library(Polychrome)
+library(geomtextpath)
+
+cols <- as.vector(palette36.colors(16))
+
+df_piechart <- df %>%
+  arrange(desc(relative_abundance)) %>%          
+  mutate(scientific_name = ifelse(row_number() <= 15, 
+                                   scientific_name, "Other")) %>%
+  group_by(scientific_name) %>%
+  summarise(relative_abundance = sum(relative_abundance)) %>%
+  arrange(desc(relative_abundance)) %>%
+  mutate(rank = row_number(),
+         legend_label = paste0(rank, ". ", scientific_name),
+         legend_label = factor(legend_label, levels = legend_label),  # lock sort order
+         label = as.character(rank))
 
 
-top11 <- df %>%
-  arrange(pvalue)%>%
-  slice(1:11)
+ggplot(df_piechart, aes(x="", y=relative_abundance, fill=legend_label)) +
+  geom_bar(stat="identity", width=1) +
+  coord_polar("y", start=0) +
+  theme_void() +
+  scale_fill_manual(values = cols) +
+  labs(fill = "Scientific Name", x = NULL) +
+  theme(panel.background = element_blank(), 
+        plot.background = element_blank(),
+        axis.text = element_blank(),
+        axis.ticks = element_blank()) +
+  geom_textpath(data = df_piechart, position = position_stack(vjust = 0.5),
+                aes(x = 1.7, y = relative_abundance, label = label),
+                size = 3, show.legend = FALSE)
+
+```
 
 
-RNAseqVolcano <- df %>%
-  mutate(neglog10Pval = -log10(pvalue)) %>%
-  select(symbol, logFC, neglog10Pval) %>%
-  mutate(color_map = mapply(color_function, logFC, neglog10Pval)) %>%
-  mutate(top11genes = symbol %in% top11$symbol)
-  
-top11_vol <- RNAseqVolcano %>%
-  filter(top11genes)
+### Treemap of species abundance
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
 
-  ggplot(data = RNAseqVolcano,
-    aes(
-      x = logFC,
-      y = neglog10Pval,
-      color = color_map,
-      alpha = top11genes
-    ))+
-    geom_point(
-      size = 1.5)+
-    geom_point(data = top11_vol,
-      size = 4,
-      shape = 1,
-      color = "black",
-      stroke = 1.2,
-      alpha = 1)+
-    
-  geom_text_repel(data = top11_vol,
-                    aes(label = symbol),
-                    alpha = 1)+
-    scale_alpha_manual(values = c("TRUE" = 1, "FALSE" = 0.3), 
-                       guide = "none")+
-  
-    labs(x= "Log Fold-Change",
-         y= "-log10(P-value)",
-         title = paste0(file_name_clean, " RNAseq Run " ), 
-         subtitle = paste0("Top 11 DEGs (differentially expressed genes)"))+
-    scale_color_manual("", values = c("blue","gray","red"))+
-    theme_bw()
+# Package
+library(treemap)
+library(Polychrome)
+library(geomtextpath)
 
+cols <- as.vector(palette36.colors(25))
+
+df_treemap <- df %>%
+  arrange(desc(relative_abundance)) %>%          
+  mutate(scientific_name = ifelse(row_number() <= 25, 
+                                   scientific_name, "Least abundant species combined")) %>%  # label bottom as "Other"
+  group_by(scientific_name) %>%
+  summarise(relative_abundance = sum(relative_abundance))  # sum the "Other" group
+
+# Create data
+group <- df_treemap$scientific_name
+value <- df_treemap$relative_abundance
+data <- data.frame(group,value)
+ 
+# treemap
+treemap(data,
+            index="group",
+            vSize="value",
+            type="index",
+        fontsize.labels = c(15), # size of labels. Give the size per level of aggregation: size for group, size for subgroup, sub-subgroups...
+    fontcolor.labels = c("white"), # Color of labels
+    fontface.labels = c(3), # Font of labels: 1,2,3,4 for normal, bold, italic, bold-italic...
+    bg.labels = c("transparent"), # Background color of labels
+    align.labels = list(
+        c("center", "center"),
+        c("right", "bottom")
+    ), # Where to place labels in the rectangle?
+    overlap.labels = 1, # number between 0 and 1 that determines the tolerance of the overlap between labels. 0 means that labels of lower levels are not printed if higher level labels overlap, 1  means that labels are always printed. In-between values, for instance the default value .5, means that lower level labels are printed if other labels do not overlap with more than .5  times their area size.
+    inflate.labels = T, # If true, labels are bigger when rectangle is bigger.
+)
+            
 ```
