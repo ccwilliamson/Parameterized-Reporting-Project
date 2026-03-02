@@ -1,0 +1,143 @@
+---
+title: "Parameterized report for homework 2: RNAseq data summaries"
+author: Cecelia Williamson
+Date: 2/20/2026
+format:
+  html:
+    embed-resources: true
+    html-table-processing: none
+    mainfont: Times New Roman
+    fig-align: center
+    theme: default
+params: 
+  data_path: "data/RNAseq_july_5.csv"
+  cutoff: 3.0
+  Label_amt: 5
+
+---
+
+
+
+```{r}
+#| label: setup
+#| echo: false
+#| warning: false
+#| message: false
+
+#Setup panel for quarto reporting script 
+#install.packages("reticulate")
+
+# to run quarto report on different parameters, use terminal and run with this syntax: quarto render report.qmd -P independent_var:Petal.Width
+#to write different reports to output files add -- output filename.html
+
+#load packages and assign standard variables for parameters
+library(tidyverse)
+library(kableExtra)
+library(stringr)
+library(DT)
+library(dplyr)
+library(flextable)
+library(ggrepel)
+
+cutoff <- params$cutoff
+#label_amt <params$label_amt
+
+df <- read.csv(params$data_path)
+
+
+```
+
+```{r}
+#| echo: false
+#| results: hide
+params$data_path
+file_name <- str_extract(params$data_path, "(?<=RNAseq_)[A-Za-z]+_\\d+(?=\\.csv)")
+file_name_clean <- str_replace_all(file_name, "_", " ")
+
+```
+
+```{r}
+#| echo: false
+color_function <- function(logFC, neglog10Pval){
+  if (neglog10Pval < cutoff){
+    return("Not Sig")
+  } else {
+    if (logFC < 0){
+      return("Down")
+    } else {
+      return("Up")
+    }
+  }
+}
+
+
+```
+### Top 11 genes Ranked by P-value
+```{r}
+#| echo: false
+
+df_pval_ascending <- df %>%
+  arrange(pvalue) %>%
+  mutate(pvalue = formatC(pvalue, format = "e", digits = 3))%>%
+slice(1:11)
+
+#make a data datatable for the data
+
+df_pval_ascending %>%
+  kbl(col.names = c("Gene Symbol", "log Fold-Change", "P-value"),
+      caption = "Gene Log Fold-Change Ranked by P-Value", 
+      align = c("c", "c", "c")) %>%
+  kable_classic(full_width = F, html_font = "Cambria")
+```
+
+
+### Volcano plot highlighting the top 11 DEGs
+```{r}
+#| echo: false
+#| results: markup
+
+
+top11 <- df %>%
+  arrange(pvalue)%>%
+  slice(1:11)
+
+
+RNAseqVolcano <- df %>%
+  mutate(neglog10Pval = -log10(pvalue)) %>%
+  select(symbol, logFC, neglog10Pval) %>%
+  mutate(color_map = mapply(color_function, logFC, neglog10Pval)) %>%
+  mutate(top11genes = symbol %in% top11$symbol)
+  
+top11_vol <- RNAseqVolcano %>%
+  filter(top11genes)
+
+  ggplot(data = RNAseqVolcano,
+    aes(
+      x = logFC,
+      y = neglog10Pval,
+      color = color_map,
+      alpha = top11genes
+    ))+
+    geom_point(
+      size = 1.5)+
+    geom_point(data = top11_vol,
+      size = 4,
+      shape = 1,
+      color = "black",
+      stroke = 1.2,
+      alpha = 1)+
+    
+  geom_text_repel(data = top11_vol,
+                    aes(label = symbol),
+                    alpha = 1)+
+    scale_alpha_manual(values = c("TRUE" = 1, "FALSE" = 0.3), 
+                       guide = "none")+
+  
+    labs(x= "Log Fold-Change",
+         y= "-log10(P-value)",
+         title = paste0(file_name_clean, " RNAseq Run " ), 
+         subtitle = paste0("Top 11 DEGs (differentially expressed genes)"))+
+    scale_color_manual("", values = c("blue","gray","red"))+
+    theme_bw()
+
+```
