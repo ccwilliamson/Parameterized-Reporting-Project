@@ -4,13 +4,13 @@ author: Cecelia Williamson
 Date: 2/20/2026
 format:
   html:
+    theme: morph
     embed-resources: true
     html-table-processing: none
     mainfont: Times New Roman
     fig-align: center
     fig-width: 15
     fig-height: 10
-    theme: cosmo
 params: 
   data_path: "data/relative_abundance_for_RUN_SRR21751918_taxonlevel_species.txt"
 execute: 
@@ -67,6 +67,14 @@ df$scientific_name <- str_remove(df$scientific_name, "species\\s*")
 ```
 
 
+## Patient Profile
+#### **Run ID:** `r meta[["run_id"]]`
+#### **Sex:** `r meta[["sex"]]`
+#### **Age:** `r meta[["host_age"]]`
+#### **Country:** `r meta[["country"]]`
+
+
+
 ```{r}
 #| echo: false
 #| results: hide
@@ -94,7 +102,7 @@ relAbundanceRounded$relative_abundance <- paste0(round(relAbundanceRounded$relat
 ```
 
 
-### Ten Most Abundant Species
+## Ten Most Abundant Species
 ```{r}
 #| echo: false
 
@@ -112,7 +120,7 @@ df_most_abundant %>%
 ```
 
 
-### Ten Least Abundant Species
+## Ten Least Abundant Species
 ```{r}
 #| echo: false
 df_least_abundant <- df %>%
@@ -127,7 +135,7 @@ df_least_abundant %>%
       align = c("c", "c", "c")) %>%
   kable_classic(full_width = F, html_font = "Cambria")
 ```
-### Composition of species present in gut microbiome 
+## Composition of species present in gut microbiome 
 ```{r}
 #| echo: false
 #| warning: false
