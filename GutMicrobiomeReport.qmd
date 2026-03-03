@@ -8,7 +8,9 @@ format:
     html-table-processing: none
     mainfont: Times New Roman
     fig-align: center
-    theme: default
+    fig-width: 15
+    fig-height: 10
+    theme: cosmo
 params: 
   data_path: "data/relative_abundance_for_RUN_SRR21751918_taxonlevel_species.txt"
 execute: 
@@ -103,7 +105,7 @@ slice(1:10)
 #make a data datatable for the data
 
 df_most_abundant %>%
-  kbl(col.names = c("NCBI Taxon ID", "Relative Abundance (Percentage)", "Scentific Name"),
+  kbl(col.names = c("NCBI Taxon ID", "Relative Abundance (Percent)", "Scentific Name"),
       caption = "Ten Most Abundant Bacterial Species", 
       align = c("c", "c", "c", "c")) %>%
   kable_classic(full_width = F, html_font = "Cambria")
@@ -120,12 +122,12 @@ slice(1:10)
 #make a data datatable for the data
 
 df_least_abundant %>%
-  kbl(col.names = c("NCBI Taxon ID", "Relative Abundance", "Scentific Name"),
+  kbl(col.names = c("NCBI Taxon ID", "Relative Abundance (Percent)", "Scentific Name"),
       caption = "Ten Least Abundant Bacterial Species", 
       align = c("c", "c", "c")) %>%
   kable_classic(full_width = F, html_font = "Cambria")
 ```
-
+### Composition of species present in gut microbiome 
 ```{r}
 #| echo: false
 #| warning: false
@@ -136,12 +138,12 @@ df_least_abundant %>%
 library(Polychrome)
 library(geomtextpath)
 
-cols <- as.vector(palette36.colors(16))
+cols <- as.vector(palette36.colors(26))
 
 df_piechart <- df %>%
   arrange(desc(relative_abundance)) %>%          
-  mutate(scientific_name = ifelse(row_number() <= 15, 
-                                   scientific_name, "Other")) %>%
+  mutate(scientific_name = ifelse(row_number() <= 25, 
+                                   scientific_name, "75 least abundant species combined")) %>%
   group_by(scientific_name) %>%
   summarise(relative_abundance = sum(relative_abundance)) %>%
   arrange(desc(relative_abundance)) %>%
@@ -152,7 +154,7 @@ df_piechart <- df %>%
 
 
 ggplot(df_piechart, aes(x="", y=relative_abundance, fill=legend_label)) +
-  geom_bar(stat="identity", width=1) +
+  geom_bar(stat="identity", width=3) +
   coord_polar("y", start=0) +
   theme_void() +
   scale_fill_manual(values = cols) +
@@ -160,54 +162,12 @@ ggplot(df_piechart, aes(x="", y=relative_abundance, fill=legend_label)) +
   theme(panel.background = element_blank(), 
         plot.background = element_blank(),
         axis.text = element_blank(),
-        axis.ticks = element_blank()) +
-  geom_textpath(data = df_piechart, position = position_stack(vjust = 0.5),
-                aes(x = 1.7, y = relative_abundance, label = label),
+        axis.ticks = element_blank(),
+  legend.text = element_text(size = 15),
+  legend.title = element_text(size = 15), 
+  legend.key.size = unit(1, "cm")) +
+  geom_textpath(data = df_piechart, position = position_stack(vjust = .5),
+                aes(x = 3, y = relative_abundance, label = label),
                 size = 3, show.legend = FALSE)
 
-```
-
-
-### Treemap of species abundance
-```{r}
-#| echo: false
-#| warning: false
-#| message: false
-
-# Package
-library(treemap)
-library(Polychrome)
-library(geomtextpath)
-
-cols <- as.vector(palette36.colors(25))
-
-df_treemap <- df %>%
-  arrange(desc(relative_abundance)) %>%          
-  mutate(scientific_name = ifelse(row_number() <= 25, 
-                                   scientific_name, "Least abundant species combined")) %>%  # label bottom as "Other"
-  group_by(scientific_name) %>%
-  summarise(relative_abundance = sum(relative_abundance))  # sum the "Other" group
-
-# Create data
-group <- df_treemap$scientific_name
-value <- df_treemap$relative_abundance
-data <- data.frame(group,value)
- 
-# treemap
-treemap(data,
-            index="group",
-            vSize="value",
-            type="index",
-        fontsize.labels = c(15), # size of labels. Give the size per level of aggregation: size for group, size for subgroup, sub-subgroups...
-    fontcolor.labels = c("white"), # Color of labels
-    fontface.labels = c(3), # Font of labels: 1,2,3,4 for normal, bold, italic, bold-italic...
-    bg.labels = c("transparent"), # Background color of labels
-    align.labels = list(
-        c("center", "center"),
-        c("right", "bottom")
-    ), # Where to place labels in the rectangle?
-    overlap.labels = 1, # number between 0 and 1 that determines the tolerance of the overlap between labels. 0 means that labels of lower levels are not printed if higher level labels overlap, 1  means that labels are always printed. In-between values, for instance the default value .5, means that lower level labels are printed if other labels do not overlap with more than .5  times their area size.
-    inflate.labels = T, # If true, labels are bigger when rectangle is bigger.
-)
-            
 ```
